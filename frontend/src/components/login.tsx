@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Mail, Lock, Eye, EyeOff } from 'lucide-react';
+// IMPORTAMOS LA CONEXIÓN GLOBAL EN LUGAR DE CREAR UNA NUEVA
+import { supabase } from '../lib/supabase'; 
 import './Login.css';
 
 export default function Login() {
@@ -27,45 +29,34 @@ export default function Login() {
       return;
     }
 
-    // --- ACCESO MAESTRO PARA EL ADMINISTRADOR ---
-    if (email === 'admin@aura.com.bo' && password === 'admin123') {
-      localStorage.setItem('userId', 'admin-root');
-      localStorage.setItem('userRole', 'admin');
-      navigate('/dashboard', { replace: true });
-      return; // Detenemos la ejecución aquí para que no haga el fetch al backend
-    }
-    // --------------------------------------------
-
     setIsLoading(true);
 
-    const payload = { email, password };
-    const requestOptions = {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    };
-
     try {
-      const response = await fetch('https://aura-ukzs.onrender.com/api/auth/login', requestOptions);
-      const data = await response.json();
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
-      if (data.success) {
-        localStorage.setItem('userId', data.user.id);
-        localStorage.setItem('userRole', data.user.role);
-        
-        // REDIRECCIÓN DINÁMICA SEGÚN EL ROL (Base de datos)
-        if (data.user.role === 'centro') {
-          navigate('/panel-negocio', { replace: true });
-        } else if (data.user.role === 'usuario') {
-          navigate('/panel-cliente', { replace: true });
-        } else if (data.user.role === 'admin' || data.user.role === 'administrador') {
-          navigate('/dashboard', { replace: true }); 
-        } else {
-          navigate('/', { replace: true }); 
-        }
-      } else {
-        mostrarAlerta('Error', data.message || 'Los datos ingresados no son correctos');
+      if (error) {
+        mostrarAlerta('Error', 'Los datos ingresados no son correctos');
+        return;
       }
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', data.user.id)
+        .single();
+
+      const role = profile?.role || 'user';
+      localStorage.setItem('userId', data.user.id);
+      localStorage.setItem('userRole', role);
+
+      if (role === 'admin') {
+        navigate('/dashboard', { replace: true });
+      } else if (role === 'center_owner') {
+        navigate('/panel-negocio', { replace: true });
+      } else {
+        navigate('/panel-cliente', { replace: true });
+      }
+
     } catch (error) {
       mostrarAlerta('Error', 'Revisa tu conexión a internet');
     } finally {
@@ -108,9 +99,9 @@ export default function Login() {
               required
               disabled={isLoading}
             />
-            <button 
-              type="button" 
-              className="toggle-password-btn" 
+            <button
+              type="button"
+              className="toggle-password-btn"
               onClick={togglePasswordVisibility}
               aria-label="Alternar visibilidad de contraseña"
               disabled={isLoading}
@@ -136,7 +127,7 @@ export default function Login() {
             Regístrate aquí
           </span>
         </div>
-        
+
       </div>
     </div>
   );
